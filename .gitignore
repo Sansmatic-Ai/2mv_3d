@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.env
+.venv/
+venv/
+.DS_Store
+.hunyuan3d_src/
+.hunyuan3d_venv/
+.cache/
