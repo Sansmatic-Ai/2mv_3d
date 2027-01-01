@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       batch_size:
-        description: "Assets to stage per batch (1-6; guard.py allows max 6 new models per run)"
+        description: "New assets to stage per batch (1-6; guard.py allows max 6 pending models per run)"
         required: false
         type: choice
         default: "6"
@@ -14,6 +14,11 @@ on:
         required: false
         type: boolean
         default: true
+      chain_depth:
+        description: "Internal chained-batch counter (leave at 0)"
+        required: false
+        type: string
+        default: "0"
 
 permissions:
   contents: write
@@ -26,11 +31,12 @@ concurrency:
 jobs:
   stage-and-generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     env:
       GH_TOKEN: ${{ github.token }}
       BATCH_SIZE: ${{ inputs.batch_size || '6' }}
       AUTO_CHAIN: ${{ format('{0}', inputs.auto_chain) == 'false' && 'false' || 'true' }}
+      CHAIN_DEPTH: ${{ inputs.chain_depth || '0' }}
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -38,11 +44,11 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: Stage next batch of unbuilt sheets into input/
+      - name: Stage next batch (or retry existing pending inputs)
         id: stage
         run: |
           python3 - <<'PY'
-          import os, shutil
+          import os, shutil, struct
           from pathlib import Path
 
           stage = Path("batch_queue/forest_env")
@@ -53,31 +59,56 @@ jobs:
           size = max(1, min(6, int(os.environ.get("BATCH_SIZE", "6"))))
           exts = {".png", ".jpg", ".jpeg", ".webp"}
 
-          staged = []
-          for sheet in sorted(stage.glob("*.png")):
-              glb = dl / f"{sheet.stem}_2mv_turbo.glb"
-              if glb.is_file() and glb.stat().st_size >= 20:
-                  continue
-              dest = inp / sheet.name
-              if dest.is_file():
-                  continue  # already queued in input/
-              shutil.copy2(sheet, dest)
-              staged.append(dest.name)
-              if len(staged) >= size:
-                  break
+          def valid_glb(p: Path) -> bool:
+              if not p.is_file() or p.stat().st_size < 20:
+                  return False
+              with p.open("rb") as f:
+                  h = f.read(12)
+              if len(h) != 12:
+                  return False
+              m, v, n = struct.unpack("<4sII", h)
+              return m == b"glTF" and v == 2 and n == p.stat().st_size
 
-          remaining = sum(
-              1 for sheet in stage.glob("*.png")
-              if not (dl / f"{sheet.stem}_2mv_turbo.glb").is_file()
+          glb_for = lambda stem: dl / f"{stem}_2mv_turbo.glb"
+
+          # Pending inputs that still need generation (never exceed the 6-model guard)
+          pending_in_input = sorted(
+              p for p in inp.iterdir()
+              if p.is_file() and p.suffix.lower() in exts and not valid_glb(glb_for(p.stem))
           )
-          print(f"Staged {len(staged)} asset(s): {staged}")
-          print(f"Remaining unbuilt assets in batch_queue/forest_env/: {remaining}")
+          staged = []
+          if len(pending_in_input) >= size:
+              # Already have a full batch queued; generate those first, stage nothing new.
+              pass
+          else:
+              slots = size - len(pending_in_input)
+              for sheet in sorted(stage.glob("*.png")):
+                  if slots <= 0:
+                      break
+                  if valid_glb(glb_for(sheet.stem)):
+                      continue
+                  dest = inp / sheet.name
+                  if dest.is_file():
+                      continue
+                  shutil.copy2(sheet, dest)
+                  staged.append(dest.name)
+                  slots -= 1
+
+          total_queued = min(6, len(pending_in_input) + len(staged))
+          built = sum(1 for sheet in stage.glob("*.png") if valid_glb(glb_for(sheet.stem)))
+          total = len(list(stage.glob("*.png")))
+          print(f"Already pending in input/: {len(pending_in_input)}")
+          print(f"Newly staged: {len(staged)} -> {staged}")
+          print(f"Queued for this run: {total_queued} (guard cap 6)")
+          print(f"Built so far: {built}/{total}")
+
           gh_out = os.environ.get("GITHUB_OUTPUT")
           if gh_out:
               with open(gh_out, "a", encoding="utf-8") as fh:
-                  fh.write(f"has_batch={'true' if staged else 'false'}\n")
-                  fh.write(f"staged_count={len(staged)}\n")
-                  fh.write(f"remaining={remaining}\n")
+                  fh.write(f"has_batch={'true' if total_queued > 0 else 'false'}\n")
+                  fh.write(f"staged_count={total_queued}\n")
+                  fh.write(f"built_before={built}\n")
+                  fh.write(f"remaining={total - built}\n")
           PY
 
       - name: Commit staged inputs to main
@@ -101,9 +132,12 @@ jobs:
         env:
           STAGED_COUNT: ${{ steps.stage.outputs.staged_count }}
 
-      - name: Dispatch 2mv-Turbo generation run
+      - name: Dispatch 2mv-Turbo generation run and capture its exact run ID
         if: steps.stage.outputs.has_batch == 'true'
+        id: dispatch
         run: |
+          BEFORE_IDS=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/local-cpu-2mv-turbo.yml/runs?per_page=15" \
+            --jq '[.workflow_runs[].id] | join(" ")')
           gh workflow run local-cpu-2mv-turbo.yml --ref main \
             -f max_parallel=4 \
             -f models_per_vm=2 \
@@ -112,21 +146,71 @@ jobs:
             -f dtype=bfloat16 \
             -f crop_sheet_views=true \
             -f remove_bg=true \
+            -f require_bf16=true \
             -f auto_resume=false
-          echo "Queued local-cpu-2mv-turbo.yml for ${STAGED_COUNT} asset(s)."
+          echo "Queued 2mv-Turbo for ${STAGED_COUNT} asset(s); waiting for the new run ID..."
+          RUN_ID=""
+          for i in $(seq 1 20); do
+            RUN_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/local-cpu-2mv-turbo.yml/runs?per_page=15" \
+              --jq --arg before "$BEFORE_IDS" '[.workflow_runs[].id | tostring] | map(select(. as $id | ($before | split(" ") | index($id)) | not)) | .[0] // empty')
+            if [ -n "$RUN_ID" ]; then break; fi
+            sleep 3
+          done
+          if [ -z "$RUN_ID" ]; then
+            echo "WARNING: Could not capture new generation run ID; not chaining to avoid races."
+            echo "run_id=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Generation run ID: $RUN_ID"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
         env:
           STAGED_COUNT: ${{ steps.stage.outputs.staged_count }}
 
-      - name: Queue next batch if more assets remain
-        if: steps.stage.outputs.remaining != '0' && inputs.auto_chain == true
+      - name: Wait for the generation wave to complete
+        if: steps.dispatch.outputs.run_id != ''
         run: |
-          echo "Waiting for the current 2mv-Turbo wave to finish before queuing the next batch..."
-          RUN_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/local-cpu-2mv-turbo.yml/runs?per_page=1" --jq '.workflow_runs[0].id')
-          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
-            echo "Could not find the generation run; stopping chain safely."
+          RUN_ID="${{ steps.dispatch.outputs.run_id }}"
+          echo "Waiting for run $RUN_ID..."
+          for i in $(seq 1 280); do
+            STATE=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" --jq '.status')
+            if [ "$STATE" = "completed" ]; then
+              CONCL=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" --jq '.conclusion')
+              echo "Generation run $RUN_ID finished: $CONCL"
+              break
+            fi
+            sleep 30
+          done
+          sleep 20
+
+      - name: Queue next batch if progress was made and assets remain
+        if: steps.stage.outputs.remaining != '0' && env.AUTO_CHAIN == 'true' && fromJSON(env.CHAIN_DEPTH) < 9
+        run: |
+          git pull --rebase --autostash origin main || true
+          BUILT_NOW=$(python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          stage = Path("batch_queue/forest_env")
+          dl = Path("download")
+          def ok(p):
+              if not p.is_file() or p.stat().st_size < 20: return False
+              with p.open("rb") as f: h = f.read(12)
+              if len(h) != 12: return False
+              m, v, n = struct.unpack("<4sII", h)
+              return m == b"glTF" and v == 2 and n == p.stat().st_size
+          print(sum(1 for s in stage.glob("*.png") if ok(dl / f"{s.stem}_2mv_turbo.glb")))
+          PY
+          )
+          echo "Built before=${BUILT_BEFORE}, built now=${BUILT_NOW}"
+          if [ "$BUILT_NOW" -le "$BUILT_BEFORE" ]; then
+            echo "No new GLB produced this wave; stopping chain safely to avoid a retry loop."
             exit 0
           fi
-          gh run watch "$RUN_ID" --exit-status || echo "Generation wave had errors; checking built assets before continuing."
+          NEXT_DEPTH=$((CHAIN_DEPTH + 1))
           sleep 25
-          gh workflow run forest-env-batch.yml --ref main -f batch_size="$BATCH_SIZE" -f auto_chain=true
-          echo "Queued next forest-env batch."
+          gh workflow run forest-env-batch.yml --ref main \
+            -f batch_size="$BATCH_SIZE" \
+            -f auto_chain=true \
+            -f chain_depth="$NEXT_DEPTH"
+          echo "Queued chained batch #${NEXT_DEPTH}."
+        env:
+          BUILT_BEFORE: ${{ steps.stage.outputs.built_before }}
