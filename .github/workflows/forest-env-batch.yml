@@ -1,0 +1,132 @@
+name: Forest & Environment Batch (40 assets, 6 per run)
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch_size:
+        description: "Assets to stage per batch (1-6; guard.py allows max 6 new models per run)"
+        required: false
+        type: choice
+        default: "6"
+        options: ["1", "2", "3", "4", "5", "6"]
+      auto_chain:
+        description: "Automatically queue the next batch until all 40 assets are built"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: forest-env-batch
+  cancel-in-progress: false
+
+jobs:
+  stage-and-generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BATCH_SIZE: ${{ inputs.batch_size || '6' }}
+      AUTO_CHAIN: ${{ format('{0}', inputs.auto_chain) == 'false' && 'false' || 'true' }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Stage next batch of unbuilt sheets into input/
+        id: stage
+        run: |
+          python3 - <<'PY'
+          import os, shutil
+          from pathlib import Path
+
+          stage = Path("batch_queue/forest_env")
+          inp = Path("input")
+          dl = Path("download")
+          inp.mkdir(exist_ok=True)
+          dl.mkdir(exist_ok=True)
+          size = max(1, min(6, int(os.environ.get("BATCH_SIZE", "6"))))
+          exts = {".png", ".jpg", ".jpeg", ".webp"}
+
+          staged = []
+          for sheet in sorted(stage.glob("*.png")):
+              glb = dl / f"{sheet.stem}_2mv_turbo.glb"
+              if glb.is_file() and glb.stat().st_size >= 20:
+                  continue
+              dest = inp / sheet.name
+              if dest.is_file():
+                  continue  # already queued in input/
+              shutil.copy2(sheet, dest)
+              staged.append(dest.name)
+              if len(staged) >= size:
+                  break
+
+          remaining = sum(
+              1 for sheet in stage.glob("*.png")
+              if not (dl / f"{sheet.stem}_2mv_turbo.glb").is_file()
+          )
+          print(f"Staged {len(staged)} asset(s): {staged}")
+          print(f"Remaining unbuilt assets in batch_queue/forest_env/: {remaining}")
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if gh_out:
+              with open(gh_out, "a", encoding="utf-8") as fh:
+                  fh.write(f"has_batch={'true' if staged else 'false'}\n")
+                  fh.write(f"staged_count={len(staged)}\n")
+                  fh.write(f"remaining={remaining}\n")
+          PY
+
+      - name: Commit staged inputs to main
+        if: steps.stage.outputs.has_batch == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add input/
+          if git diff --cached --quiet; then
+            echo "No new input files to commit."
+            exit 0
+          fi
+          sleep 20
+          git commit -m "Stage ${STAGED_COUNT} forest/env asset(s) for 2mv-Turbo [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase --autostash origin main || { sleep 5; continue; }
+            if git push origin main; then break; fi
+            if [ "$i" -eq 3 ]; then exit 1; fi
+            sleep 10
+          done
+        env:
+          STAGED_COUNT: ${{ steps.stage.outputs.staged_count }}
+
+      - name: Dispatch 2mv-Turbo generation run
+        if: steps.stage.outputs.has_batch == 'true'
+        run: |
+          gh workflow run local-cpu-2mv-turbo.yml --ref main \
+            -f max_parallel=4 \
+            -f models_per_vm=2 \
+            -f num_inference_steps=8 \
+            -f octree_resolution=320 \
+            -f dtype=bfloat16 \
+            -f crop_sheet_views=true \
+            -f remove_bg=true \
+            -f auto_resume=false
+          echo "Queued local-cpu-2mv-turbo.yml for ${STAGED_COUNT} asset(s)."
+        env:
+          STAGED_COUNT: ${{ steps.stage.outputs.staged_count }}
+
+      - name: Queue next batch if more assets remain
+        if: steps.stage.outputs.remaining != '0' && inputs.auto_chain == true
+        run: |
+          echo "Waiting for the current 2mv-Turbo wave to finish before queuing the next batch..."
+          RUN_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/local-cpu-2mv-turbo.yml/runs?per_page=1" --jq '.workflow_runs[0].id')
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "Could not find the generation run; stopping chain safely."
+            exit 0
+          fi
+          gh run watch "$RUN_ID" --exit-status || echo "Generation wave had errors; checking built assets before continuing."
+          sleep 25
+          gh workflow run forest-env-batch.yml --ref main -f batch_size="$BATCH_SIZE" -f auto_chain=true
+          echo "Queued next forest-env batch."
