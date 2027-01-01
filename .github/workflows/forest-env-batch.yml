@@ -152,7 +152,7 @@ jobs:
           RUN_ID=""
           for i in $(seq 1 20); do
             RUN_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/local-cpu-2mv-turbo.yml/runs?per_page=15" \
-              --jq --arg before "$BEFORE_IDS" '[.workflow_runs[].id | tostring] | map(select(. as $id | ($before | split(" ") | index($id)) | not)) | .[0] // empty')
+              | jq --arg before "$BEFORE_IDS" '[.workflow_runs[].id | tostring] | map(select(. as $id | ($before | split(" ") | index($id)) | not)) | .[0] // empty')
             if [ -n "$RUN_ID" ]; then break; fi
             sleep 3
           done
