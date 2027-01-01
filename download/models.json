@@ -1,0 +1,75 @@
+{
+  "repoUrl": "https://github.com/Sansmatic-Ai/2mv_3d",
+  "models": [
+    {
+      "id": "01_env_tree_ancient_oak_4x2_2mv_turbo.glb",
+      "filename": "01_env_tree_ancient_oak_4x2_2mv_turbo.glb",
+      "name": "01_env_tree_ancient_oak_4x2",
+      "engine": "2mv-Turbo",
+      "sizeBytes": 10235308,
+      "updatedAt": null,
+      "modelUrl": "download/01_env_tree_ancient_oak_4x2_2mv_turbo.glb",
+      "fallbackUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/download/01_env_tree_ancient_oak_4x2_2mv_turbo.glb",
+      "downloadUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/download/01_env_tree_ancient_oak_4x2_2mv_turbo.glb",
+      "thumbUrl": "input/01_env_tree_ancient_oak_4x2.png",
+      "thumbFallbackUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/input/01_env_tree_ancient_oak_4x2.png",
+      "githubUrl": "https://github.com/Sansmatic-Ai/2mv_3d/blob/main/download/01_env_tree_ancient_oak_4x2_2mv_turbo.glb"
+    },
+    {
+      "id": "02_env_tree_silver_birch_4x2_2mv_turbo.glb",
+      "filename": "02_env_tree_silver_birch_4x2_2mv_turbo.glb",
+      "name": "02_env_tree_silver_birch_4x2",
+      "engine": "2mv-Turbo",
+      "sizeBytes": 8966884,
+      "updatedAt": null,
+      "modelUrl": "download/02_env_tree_silver_birch_4x2_2mv_turbo.glb",
+      "fallbackUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/download/02_env_tree_silver_birch_4x2_2mv_turbo.glb",
+      "downloadUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/download/02_env_tree_silver_birch_4x2_2mv_turbo.glb",
+      "thumbUrl": "input/02_env_tree_silver_birch_4x2.png",
+      "thumbFallbackUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/input/02_env_tree_silver_birch_4x2.png",
+      "githubUrl": "https://github.com/Sansmatic-Ai/2mv_3d/blob/main/download/02_env_tree_silver_birch_4x2_2mv_turbo.glb"
+    },
+    {
+      "id": "03_env_tree_autumn_maple_4x2_2mv_turbo.glb",
+      "filename": "03_env_tree_autumn_maple_4x2_2mv_turbo.glb",
+      "name": "03_env_tree_autumn_maple_4x2",
+      "engine": "2mv-Turbo",
+      "sizeBytes": 8613040,
+      "updatedAt": null,
+      "modelUrl": "download/03_env_tree_autumn_maple_4x2_2mv_turbo.glb",
+      "fallbackUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/download/03_env_tree_autumn_maple_4x2_2mv_turbo.glb",
+      "downloadUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/download/03_env_tree_autumn_maple_4x2_2mv_turbo.glb",
+      "thumbUrl": "input/03_env_tree_autumn_maple_4x2.png",
+      "thumbFallbackUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/input/03_env_tree_autumn_maple_4x2.png",
+      "githubUrl": "https://github.com/Sansmatic-Ai/2mv_3d/blob/main/download/03_env_tree_autumn_maple_4x2_2mv_turbo.glb"
+    },
+    {
+      "id": "05_env_tree_cherry_blossom_4x2_2mv_turbo.glb",
+      "filename": "05_env_tree_cherry_blossom_4x2_2mv_turbo.glb",
+      "name": "05_env_tree_cherry_blossom_4x2",
+      "engine": "2mv-Turbo",
+      "sizeBytes": 9121680,
+      "updatedAt": null,
+      "modelUrl": "download/05_env_tree_cherry_blossom_4x2_2mv_turbo.glb",
+      "fallbackUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/download/05_env_tree_cherry_blossom_4x2_2mv_turbo.glb",
+      "downloadUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/download/05_env_tree_cherry_blossom_4x2_2mv_turbo.glb",
+      "thumbUrl": "input/05_env_tree_cherry_blossom_4x2.png",
+      "thumbFallbackUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/input/05_env_tree_cherry_blossom_4x2.png",
+      "githubUrl": "https://github.com/Sansmatic-Ai/2mv_3d/blob/main/download/05_env_tree_cherry_blossom_4x2_2mv_turbo.glb"
+    },
+    {
+      "id": "06_env_tree_tall_pine_4x2_2mv_turbo.glb",
+      "filename": "06_env_tree_tall_pine_4x2_2mv_turbo.glb",
+      "name": "06_env_tree_tall_pine_4x2",
+      "engine": "2mv-Turbo",
+      "sizeBytes": 9398232,
+      "updatedAt": null,
+      "modelUrl": "download/06_env_tree_tall_pine_4x2_2mv_turbo.glb",
+      "fallbackUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/download/06_env_tree_tall_pine_4x2_2mv_turbo.glb",
+      "downloadUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/download/06_env_tree_tall_pine_4x2_2mv_turbo.glb",
+      "thumbUrl": "input/06_env_tree_tall_pine_4x2.png",
+      "thumbFallbackUrl": "https://raw.githubusercontent.com/Sansmatic-Ai/2mv_3d/main/input/06_env_tree_tall_pine_4x2.png",
+      "githubUrl": "https://github.com/Sansmatic-Ai/2mv_3d/blob/main/download/06_env_tree_tall_pine_4x2_2mv_turbo.glb"
+    }
+  ]
+}
